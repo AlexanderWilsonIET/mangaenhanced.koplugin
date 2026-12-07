@@ -33,7 +33,11 @@ uncropped instead.
    - PocketBook: `applications/koreader/plugins/`
    - Kobo: `.adds/koreader/plugins/`
    - Kindle: `koreader/plugins/`
-3. Restart KOReader.
+3. Check `main.lua` is directly inside `plugins/mangaenhanced.koplugin/`.
+   Some unzip tools add an extra folder level
+   (`mangaenhanced.koplugin/mangaenhanced.koplugin/`), and KOReader won't find
+   the plugin then.
+4. Restart KOReader.
 
 ## Use
 
