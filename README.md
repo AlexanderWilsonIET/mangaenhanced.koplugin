@@ -71,9 +71,9 @@ Run the tests with LuaJIT from the repo root:
 for f in spec/*_spec.lua; do luajit "$f"; done
 ```
 
-To release, bump `version` in `mangaenhanced.koplugin/_meta.lua`, then push a
-matching tag (for example `v0.2.0`). GitHub Actions checks the version, builds
-the zip and publishes the release.
+To release, bump `version` in `mangaenhanced.koplugin/_meta.lua`, then publish
+a GitHub release with a matching tag (for example `v0.2.0`). GitHub Actions
+checks the version, builds `mangaenhanced.koplugin.zip` and attaches it.
 
 ## Licence
 
