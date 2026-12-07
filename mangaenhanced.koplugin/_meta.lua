@@ -2,6 +2,6 @@ local _ = require("gettext")
 return {
     name = "mangaenhanced",
     fullname = _("Manga Enhanced"),
-    description = _([[Improvements for reading manga and comics in KOReader. Smart crop: skips auto page crop when the content is only a small part of the page, so near-blank chapter-break pages aren't slowly enlarged.]]),
-    version = "0.1.0",
+    description = _([[Improvements for reading manga and comics in KOReader. Smart and steady auto crop, automatic manga setup from ComicInfo.xml, blank page skipping, spread rotation and manga-aware e-ink refresh.]]),
+    version = "0.2.0",
 }

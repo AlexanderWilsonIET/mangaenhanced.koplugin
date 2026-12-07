@@ -1,30 +1,34 @@
 # Manga Enhanced
 
 A [KOReader](https://github.com/koreader/koreader) plugin that makes reading
-manga and comics (CBZ, CBR, PDF) on e-readers smoother.
+manga and comics (CBZ, CBR, PDF) on e-readers smoother. It works on top of
+KOReader's own "Page crop: auto" and page turning, so it fits alongside other
+comic plugins.
 
 ## Features
 
-### Smart crop
+| Feature | Default | What it does |
+| --- | --- | --- |
+| **Smart crop** | On, 80% | When the content covers less than the threshold of the page area (a small drawing on a chapter-break page), the page is shown whole instead of being zoomed in. These pages also load faster, since KOReader doesn't have to enlarge them. |
+| **Steady crop** | On | Each page's crop grows to match the typical crop of nearby pages, so the art doesn't change size from page to page. It never crops tighter than auto crop, so no art is cut off. |
+| **Dark borders** | On | Pages framed in black or grey, such as flashbacks, are cropped like pages with white margins. Normally auto crop treats the dark frame as content. |
+| **Auto manga setup** | On | The first time you open a CBZ/CBR whose `ComicInfo.xml` marks it as manga, auto crop is switched on, plus right-to-left page turns for right-to-left manga. KCC and Calibre can write this. There's also an option to treat every comic as right-to-left manga. |
+| **Skip blank pages** | Off | Turns past empty pages in the direction you're reading. Pages with even a small drawing aren't skipped. |
+| **Rotate for spreads** | Off | Switches to landscape for double-page spreads (pages wider than they are tall), then back to portrait. |
+| **E-ink refresh** | Off | Full refresh (flash) on dark pages and when going from a dark page to a light one, to clear ghosting. Light pages turn without a flash. |
 
-KOReader's "Page crop: auto" is great for filling the screen, until it reaches
-a near-blank page, like a chapter break with a small drawing in one corner. It
-then zooms that small drawing to fill the screen, which looks odd and is slow
-to render on e-ink devices.
-
-Smart crop checks how much of the page the detected content covers. If it's
-less than a threshold (80% of the page area by default), the page is shown
-uncropped instead.
-
-### Coming next
-
-- **Steady crop size**: one crop box across nearby pages, so the art doesn't
-  change size from page to page.
-- **Auto manga setup**: read `ComicInfo.xml` and switch on right-to-left page
-  turns, auto crop and fit-to-page for manga automatically.
-- **Blank page handling**, **spread detection** and **manga-aware e-ink refresh**.
+Settings are global and live in the top menu's document tab (the second icon)
+> **Manga Enhanced**, while a comic is open. Smart crop, Steady crop and Dark
+borders apply when Page crop is set to **auto** (bottom menu, crop icon).
 
 ## Install
+
+### From the App Store plugin
+
+If you use the [App Store](https://github.com/omer-faruq/appstore.koplugin)
+plugin, search for **Manga Enhanced** and install it. Updates show up there too.
+
+### By hand
 
 1. Download `mangaenhanced.koplugin.zip` from the
    [latest release](../../releases/latest).
@@ -39,38 +43,37 @@ uncropped instead.
    the plugin then.
 4. Restart KOReader.
 
-## Use
+## Tips
 
-Open a comic, then go to the top menu's document tab (the second icon) >
-**Manga Enhanced**. Page crop must be set to **auto** in the bottom menu's
-crop settings for Smart crop to apply.
+- **Smart crop threshold:** area is width × height, so content at 90% of the
+  width and 90% of the height covers 81% of the area. If normal pages with
+  wide margins stop being cropped, lower the threshold to 60 or 70%.
+- **ComicReader:** Manga Enhanced works with
+  [ComicReader](https://github.com/KORComic/comicreader.koplugin). If you turn
+  on spread rotation, switch off ComicReader's automatic two-page view in
+  landscape, or the spread will be shown next to another page.
+- **Something looks wrong?** Each feature can be switched off on its own from
+  the menu. Please open an issue with a photo of the page.
 
-| Setting | Default | What it does |
-| --- | --- | --- |
-| Skip cropping small content | On | Turns Smart crop on or off |
-| Threshold | 80% | Pages whose content covers less than this share of the page area aren't cropped |
+## How it works
 
-Area is width × height, so content at 90% of the width and 90% of the height
-covers 81% of the area. If normal pages with wide margins stop being cropped,
-lower the threshold to 60 or 70%.
-
-## Works with
-
-Manga Enhanced only changes how auto crop decides its crop box, so it works
-alongside ComicReader, panel zoom plugins and others that use KOReader's normal
-page rendering.
+KOReader's auto crop (`KoptInterface:getAutoBBox`) renders each page once,
+finds the content box with k2pdfopt, and caches it. Manga Enhanced replaces
+that function with one that runs the same detection, then adjusts the box for
+dark borders, Smart crop and Steady crop. If anything fails, it falls back to
+KOReader's original function.
 
 ## Development
 
 Run the tests with LuaJIT from the repo root:
 
 ```sh
-luajit spec/smartcrop_spec.lua
+for f in spec/*_spec.lua; do luajit "$f"; done
 ```
 
 To release, bump `version` in `mangaenhanced.koplugin/_meta.lua`, then push a
-matching tag (for example `v0.1.0`). GitHub Actions builds the zip and publishes
-the release.
+matching tag (for example `v0.2.0`). GitHub Actions checks the version, builds
+the zip and publishes the release.
 
 ## Licence
 

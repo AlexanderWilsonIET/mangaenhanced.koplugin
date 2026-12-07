@@ -1,0 +1,65 @@
+local H = dofile("spec/helper.lua")
+local G = require("mangaenhanced/geometry")
+local native = { w = 1000, h = 1500 }
+
+-- Smart crop
+local big = { x0 = 0, y0 = 0, x1 = 950, y1 = 1450 }
+local small = { x0 = 700, y0 = 1200, x1 = 950, y1 = 1450 }
+H.check(G.smartCrop(big, native, 80) == big, "large content is cropped")
+local r = G.smartCrop(small, native, 80)
+H.check(r.x0 == 0 and r.x1 == 1000 and r.y1 == 1500, "small content shows the full page")
+local mid = { x0 = 50, y0 = 50, x1 = 850, y1 = 1300 }
+H.check(G.smartCrop(mid, native, 80) ~= mid, "66% is under 80%")
+H.check(G.smartCrop(mid, native, 50) == mid, "66% is over 50%")
+H.check(G.smartCrop(mid, native, 0) == mid, "0 turns it off")
+
+-- Steady crop maths
+local med = G.medianBox({
+    { x0 = 0.1, y0 = 0.1, x1 = 0.9, y1 = 0.9 },
+    { x0 = 0.2, y0 = 0.05, x1 = 0.8, y1 = 0.95 },
+    { x0 = 0.05, y0 = 0.2, x1 = 0.95, y1 = 0.7 },
+})
+H.check(H.near(med.x0, 0.1) and H.near(med.y0, 0.1) and H.near(med.x1, 0.9) and H.near(med.y1, 0.9), "median per edge")
+local u = G.union({ x0 = 100, y0 = 200, x1 = 500, y1 = 600 }, { x0 = 50, y0 = 300, x1 = 400, y1 = 700 })
+H.check(u.x0 == 50 and u.y0 == 200 and u.x1 == 500 and u.y1 == 700, "union covers both")
+local c = G.clamp({ x0 = -5, y0 = -5, x1 = 2000, y1 = 2000 }, native)
+H.check(c.x0 == 0 and c.y0 == 0 and c.x1 == 1000 and c.y1 == 1500, "clamp to page")
+local n = G.normalise({ x0 = 100, y0 = 150, x1 = 900, y1 = 1350 }, native)
+local d = G.denormalise(n, { w = 2000, h = 3000 })
+H.check(H.near(d.x0, 200) and H.near(d.y1, 2700), "normalise round trip on a bigger page")
+H.check(G.intersect({ x0 = 0, y0 = 0, x1 = 10, y1 = 10 }, { x0 = 20, y0 = 20, x1 = 30, y1 = 30 }) == nil, "no overlap")
+
+-- Spreads and blank pages
+H.check(G.isSpread({ w = 2000, h = 1500 }), "wide page is a spread")
+H.check(not G.isSpread(native), "tall page is not a spread")
+H.check(G.isBlank({ x0 = 10, y0 = 10, x1 = 10, y1 = 20 }, native), "zero-width detection is blank")
+H.check(G.isBlank({ x0 = 0, y0 = 0, x1 = 20, y1 = 20 }, native), "speck is blank")
+H.check(not G.isBlank(small, native), "small drawing is not blank")
+H.check(not G.isBlank(nil, native), "unknown is not blank")
+
+-- Dark borders. Synthetic 200x300 page: dark frame, light panels inside
+-- x 20..179, y 30..269, with a dark gutter row and a page number in the frame.
+local function page(x, y)
+    if y >= 280 and y < 290 and x >= 170 and x < 178 then return 255 end -- page number
+    if x < 20 or x >= 180 or y < 30 or y >= 270 then return 40 end      -- frame
+    if y >= 140 and y < 150 then return 40 end                           -- gutter between panels
+    return 240
+end
+local b = G.darkBorderBox(page, 200, 300)
+H.check(b and b.x0 == 20 and b.y0 == 30 and b.x1 == 180 and b.y1 == 270, "frame is found, gutter and page number ignored")
+-- A notch: the top-right panel reaches higher than the top-left one.
+local function notch(x, y)
+    if x >= 100 and x < 180 and y >= 10 and y < 30 then return 240 end
+    return page(x, y)
+end
+local bn = G.darkBorderBox(notch, 200, 300)
+H.check(bn and bn.y0 == 10, "taller panel is kept")
+H.check(G.darkBorderBox(function() return 240 end, 200, 300) == nil, "white page has no dark border")
+H.check(G.darkBorderBox(function() return 20 end, 200, 300) == nil, "all-dark page is not treated as a frame")
+local function art(x, y) -- dark art bleeding off one edge only
+    if x < 30 then return 20 end
+    return 230
+end
+H.check(G.darkBorderBox(art, 200, 300) == nil, "dark on one side only is art, not a frame")
+
+print("geometry: " .. H.passed .. " checks passed")
