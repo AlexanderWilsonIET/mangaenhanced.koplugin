@@ -92,4 +92,14 @@ local function art(x, y) -- dark art bleeding off one edge only
 end
 H.check(G.darkBorderBox(art, 200, 300) == nil, "dark on one side only is art, not a frame")
 
+-- Fit to the screen shape
+local fa = G.fitAspect({ x0 = 300, y0 = 100, x1 = 500, y1 = 500 }, { w = 1000, h = 600 }, 1)
+H.check(fa.x0 == 200 and fa.x1 == 600 and fa.y0 == 100 and fa.y1 == 500, "box widens around its centre")
+local fe = G.fitAspect({ x0 = 0, y0 = 100, x1 = 200, y1 = 500 }, { w = 1000, h = 600 }, 1)
+H.check(fe.x0 == 0 and fe.x1 == 400, "box widens inwards at the page edge")
+local ft = G.fitAspect({ x0 = 0, y0 = 250, x1 = 800, y1 = 350 }, { w = 800, h = 600 }, 2)
+H.check(ft.y0 == 100 and ft.y1 == 500, "box grows taller when wider than the screen shape")
+local fc = G.fitAspect({ x0 = 100, y0 = 0, x1 = 300, y1 = 600 }, { w = 400, h = 600 }, 1)
+H.check(fc.x0 == 0 and fc.x1 == 400, "growth stops at the page size")
+
 print("geometry: " .. H.passed .. " checks passed")

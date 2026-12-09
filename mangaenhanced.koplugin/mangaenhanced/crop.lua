@@ -27,6 +27,14 @@ local Crop = {
     history = setmetatable({}, { __mode = "k" }),
 }
 
+--- Width/height ratio of the screen, or nil when unknown.
+function Crop.screenAspect()
+    local ok, Device = pcall(require, "device")
+    if not ok or not Device or not Device.screen then return nil end
+    local w, h = Device.screen:getWidth(), Device.screen:getHeight()
+    if w and h and h > 0 then return w / h end
+end
+
 function Crop.smartEnabled() return Settings.isTrue("smartcrop_enabled", true) end
 function Crop.smartPct() return Settings.read("smartcrop_pct", Crop.DEFAULT_SMART_PCT) end
 function Crop.steadyEnabled() return Settings.isTrue("steadycrop_enabled", true) end
@@ -147,9 +155,16 @@ function Crop.adjust(doc, pageno, bbox, native)
             return result
         end
     end
-    if Geometry.isSpread(native) or bbox.dark_border then
-        -- Spreads and framed pages have a different shape: keep them out of the
-        -- history, and don't let neighbours grow their box back over the frame.
+    if bbox.dark_border then
+        -- Framed pages stay out of the history (neighbours must not grow the box
+        -- back over the frame), and the screen's spare space is filled with the
+        -- page's own frame rather than the reader's white background.
+        local fitted = Geometry.fitAspect(bbox, native, Crop.screenAspect())
+        fitted.dark_border = true
+        return fitted
+    end
+    if Geometry.isSpread(native) then
+        -- Spreads have a different shape: keep them out of the history.
         return bbox
     end
     Crop.history[doc] = Crop.history[doc] or {}

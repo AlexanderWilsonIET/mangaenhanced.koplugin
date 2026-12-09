@@ -172,6 +172,31 @@ function Geometry.darkBorderBox(get, w, h, opts)
     return box
 end
 
+--- Grows a box to the given width/height ratio, keeping it centred where it
+-- can and inside the page (native {w, h}). Used so a cropped framed page fills
+-- the screen with its own dark frame instead of the reader's white background.
+function Geometry.fitAspect(box, native, aspect)
+    if not aspect or aspect <= 0 then return box end
+    local r = Geometry.copy(box)
+    local bw, bh = r.x1 - r.x0, r.y1 - r.y0
+    if bw <= 0 or bh <= 0 then return box end
+    local function grow(lo, hi, want, limit)
+        want = math.min(want, limit)
+        local extra = want - (hi - lo)
+        if extra <= 0 then return lo, hi end
+        lo, hi = lo - extra / 2, hi + extra / 2
+        if lo < 0 then hi, lo = hi - lo, 0 end
+        if hi > limit then lo, hi = math.max(0, lo - (hi - limit)), limit end
+        return lo, hi
+    end
+    if bw / bh < aspect then
+        r.x0, r.x1 = grow(r.x0, r.x1, bh * aspect, native.w)
+    else
+        r.y0, r.y1 = grow(r.y0, r.y1, bw / aspect, native.h)
+    end
+    return r
+end
+
 --- Overlap of two boxes, or nil if they don't overlap.
 function Geometry.intersect(a, b)
     local r = {

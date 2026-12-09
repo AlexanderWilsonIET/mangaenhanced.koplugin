@@ -82,6 +82,15 @@ H.settings.mangaenhanced_steadycrop_enabled = nil
 for p = 35, 39 do detections[p] = { x0 = 10, y0 = 10, x1 = 990, y1 = 1490 }; box(p) end
 cache = {}
 H.check(box(40) == "120,55,880,1445", "steady crop leaves framed pages alone")
+-- On a screen, the spare space is filled with the frame, not white.
+package.preload["device"] = function()
+    return { screen = { getWidth = function() return 1200 end, getHeight = function() return 1600 end } }
+end
+cache = {}
+H.check(box(40) == "0,55,1000,1445", "framed page widens to the screen shape using its own frame")
+package.loaded["device"] = nil
+package.preload["device"] = nil
+cache = {}
 H.settings.mangaenhanced_darkborder_enabled = false
 H.check(box(40) == "0,0,1000,1500", "dark border off keeps the frame")
 H.settings.mangaenhanced_darkborder_enabled = nil
