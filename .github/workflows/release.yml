@@ -1,12 +1,11 @@
 name: Release
 
-# Runs when you publish a release on GitHub (or push a tag like v0.2.0).
-# Builds mangaenhanced.koplugin.zip and attaches it to the release.
+# Runs when you publish a release on GitHub. Builds mangaenhanced.koplugin.zip
+# and attaches it to the release. (Publishing also creates the tag; a separate
+# tag trigger would run this twice and the two runs would clash.)
 on:
   release:
     types: [published]
-  push:
-    tags: ["v*"]
 
 permissions:
   contents: write
@@ -16,9 +15,9 @@ jobs:
     runs-on: ubuntu-latest
     env:
       GH_TOKEN: ${{ github.token }}
-      TAG: ${{ github.event.release.tag_name || github.ref_name }}
+      TAG: ${{ github.event.release.tag_name }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
         with:
           ref: ${{ env.TAG }}
       - name: Check the tag matches the plugin version
@@ -30,9 +29,4 @@ jobs:
       - name: Build zip
         run: zip -r mangaenhanced.koplugin.zip mangaenhanced.koplugin
       - name: Attach to release
-        run: |
-          if gh release view "$TAG" > /dev/null 2>&1; then
-            gh release upload "$TAG" mangaenhanced.koplugin.zip --clobber
-          else
-            gh release create "$TAG" mangaenhanced.koplugin.zip --title "Manga Enhanced $TAG" --generate-notes
-          fi
+        run: gh release upload "$TAG" mangaenhanced.koplugin.zip --clobber
