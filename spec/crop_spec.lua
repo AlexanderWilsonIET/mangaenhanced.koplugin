@@ -76,12 +76,12 @@ for y = 0, Hh - 1 do
 end
 bitmaps[40] = { data = buf, width = W, height = Hh, bpp = 8, type = 0 }
 detections[40] = { x0 = 0, y0 = 0, x1 = 1000, y1 = 1500 }
-H.check(box(40) == "150,100,850,1400", "dark frame is cropped off")
+H.check(box(40) == "120,55,880,1445", "dark frame is cropped off, keeping a dark edge")
 -- Neighbours with a near full-page box must not grow the framed page back.
 H.settings.mangaenhanced_steadycrop_enabled = nil
 for p = 35, 39 do detections[p] = { x0 = 10, y0 = 10, x1 = 990, y1 = 1490 }; box(p) end
 cache = {}
-H.check(box(40) == "150,100,850,1400", "steady crop leaves framed pages alone")
+H.check(box(40) == "120,55,880,1445", "steady crop leaves framed pages alone")
 H.settings.mangaenhanced_darkborder_enabled = false
 H.check(box(40) == "0,0,1000,1500", "dark border off keeps the frame")
 H.settings.mangaenhanced_darkborder_enabled = nil

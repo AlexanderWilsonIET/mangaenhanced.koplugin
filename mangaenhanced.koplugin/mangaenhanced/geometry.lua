@@ -94,32 +94,29 @@ function Geometry.darkBorderBox(get, w, h, opts)
     opts = opts or {}
     local dark_level = opts.dark_level or 160  -- below this counts as dark
     local light_level = opts.light_level or 200 -- above this counts as white margin
-    local min_share = opts.min_share or 0.95    -- share of a line that must match
-    local samples = opts.samples or 100
+    -- Share of a line that must match. Strict, so that a page number or any
+    -- other mark in the margin or frame counts as content and stops the trim.
+    local min_share = opts.min_share or 0.995
+    local step = opts.step or 2                 -- sample every N pixels along a line
     local max_trim = opts.max_trim or 0.35      -- a frame thicker than this is a dark page
+    local pad_pct = opts.pad_pct or 3           -- dark edge kept around the content, % of page
+    local min_gain = opts.min_gain or 10        -- skip when the frame is under this % of the area
     if w <= 0 or h <= 0 then return nil end
 
     -- Share of samples along a row (or column) that are dark / light.
-    local function rowShares(y, x0, x1)
-        local n = math.min(samples, x1 - x0 + 1)
-        if n <= 0 then return 0, 0 end
+    local function shares(span0, span1, read)
+        local len = span1 - span0 + 1
+        if len <= 0 then return 0, 0 end
+        local n = math.max(1, math.min(len, math.ceil(len / step)))
         local dark, light = 0, 0
         for i = 0, n - 1 do
-            local v = get(x0 + math.floor((i + 0.5) * (x1 - x0 + 1) / n), y)
+            local v = read(span0 + math.floor((i + 0.5) * len / n))
             if v < dark_level then dark = dark + 1 elseif v > light_level then light = light + 1 end
         end
         return dark / n, light / n
     end
-    local function colShares(x, y0, y1)
-        local n = math.min(samples, y1 - y0 + 1)
-        if n <= 0 then return 0, 0 end
-        local dark, light = 0, 0
-        for i = 0, n - 1 do
-            local v = get(x, y0 + math.floor((i + 0.5) * (y1 - y0 + 1) / n))
-            if v < dark_level then dark = dark + 1 elseif v > light_level then light = light + 1 end
-        end
-        return dark / n, light / n
-    end
+    local function rowShares(y, x0, x1) return shares(x0, x1, function(x) return get(x, y) end) end
+    local function colShares(x, y0, y1) return shares(y0, y1, function(y) return get(x, y) end) end
     local function rowDark(y, x0, x1) local d = rowShares(y, x0, x1); return d >= min_share end
     local function rowLight(y, x0, x1) local _, l = rowShares(y, x0, x1); return l >= min_share end
     local function colDark(x, y0, y1) local d = colShares(x, y0, y1); return d >= min_share end
@@ -134,13 +131,20 @@ function Geometry.darkBorderBox(get, w, h, opts)
     local ow, oh = right - left + 1, bottom - top + 1
     if ow < w * 0.3 or oh < h * 0.3 then return nil end -- mostly white page
     local o_top, o_bottom, o_left, o_right = top, bottom, left, right
+    -- Rows that are almost all white (a page number in a white margin, say)
+    -- are left out when testing the side columns for dark.
+    local loose = 0.95
+    local c_top, c_bottom = o_top, o_bottom
+    while c_top < c_bottom and select(2, rowShares(c_top, o_left, o_right)) >= loose do c_top = c_top + 1 end
+    while c_bottom > c_top and select(2, rowShares(c_bottom, o_left, o_right)) >= loose do c_bottom = c_bottom - 1 end
 
     -- 2. Step over the dark frame.
     local max_y, max_x = math.floor(oh * max_trim), math.floor(ow * max_trim)
     while top - o_top < max_y and rowDark(top, o_left, o_right) do top = top + 1 end
     while o_bottom - bottom < max_y and rowDark(bottom, o_left, o_right) do bottom = bottom - 1 end
-    while left - o_left < max_x and colDark(left, top, bottom) do left = left + 1 end
-    while o_right - right < max_x and colDark(right, top, bottom) do right = right - 1 end
+    local ct, cb = math.max(top, c_top), math.min(bottom, c_bottom)
+    while left - o_left < max_x and colDark(left, ct, cb) do left = left + 1 end
+    while o_right - right < max_x and colDark(right, ct, cb) do right = right - 1 end
 
     -- A "frame" reaching the limit means a dark page, not a frame.
     if top - o_top >= max_y or o_bottom - bottom >= max_y
@@ -155,7 +159,17 @@ function Geometry.darkBorderBox(get, w, h, opts)
     if left - o_left >= band_x then sides = sides + 1 end
     if o_right - right >= band_x then sides = sides + 1 end
     if sides < 2 then return nil end
-    return { x0 = left, y0 = top, x1 = right + 1, y1 = bottom + 1 }
+
+    -- 3. Not worth cropping: leave the black where it is.
+    local inner = (right - left + 1) * (bottom - top + 1)
+    if (1 - inner / (ow * oh)) * 100 < min_gain then return nil end
+    -- 4. Keep a dark edge around the content, like the normal crop's margin.
+    local pad_x, pad_y = math.floor(w * pad_pct / 100), math.floor(h * pad_pct / 100)
+    local box = {
+        x0 = math.max(o_left, left - pad_x), y0 = math.max(o_top, top - pad_y),
+        x1 = math.min(o_right, right + pad_x) + 1, y1 = math.min(o_bottom, bottom + pad_y) + 1,
+    }
+    return box
 end
 
 --- Overlap of two boxes, or nil if they don't overlap.

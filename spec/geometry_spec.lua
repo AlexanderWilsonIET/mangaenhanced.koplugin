@@ -39,20 +39,40 @@ H.check(not G.isBlank(nil, native), "unknown is not blank")
 
 -- Dark borders. Synthetic 200x300 page: dark frame, light panels inside
 -- x 20..179, y 30..269, with a dark gutter row and a page number in the frame.
+-- pad_pct = 0 and min_gain = 0 check the raw detection.
+local exact = { pad_pct = 0, min_gain = 0 }
 local function page(x, y)
     if y >= 280 and y < 290 and x >= 170 and x < 178 then return 255 end -- page number
     if x < 20 or x >= 180 or y < 30 or y >= 270 then return 40 end      -- frame
     if y >= 140 and y < 150 then return 40 end                           -- gutter between panels
     return 240
 end
-local b = G.darkBorderBox(page, 200, 300)
-H.check(b and b.x0 == 20 and b.y0 == 30 and b.x1 == 180 and b.y1 == 270, "frame is found, gutter and page number ignored")
+local b = G.darkBorderBox(page, 200, 300, exact)
+H.check(b and b.x0 == 20 and b.y0 == 30 and b.x1 == 180 and b.y1 == 290, "frame is found, gutter ignored, page number kept")
+-- Default: a 3% dark edge is kept around the content, inside the page.
+local bp = G.darkBorderBox(page, 200, 300)
+H.check(bp and bp.x0 == 14 and bp.y0 == 21 and bp.x1 == 186 and bp.y1 == 299, "dark edge is kept around the content")
+-- A page number in the white margin under the frame stays too.
+local function margin_number(x, y)
+    if y >= 285 and y < 293 and x >= 95 and x < 105 then return 0 end
+    if y >= 280 then return 255 end
+    return page(x, y)
+end
+local bmn = G.darkBorderBox(margin_number, 200, 300, exact)
+H.check(bmn and bmn.y1 == 293, "page number in the white margin is kept")
+-- Thin borders: little to gain, so the black stays.
+local function thin(x, y)
+    if x < 4 or x >= 196 or y < 6 or y >= 294 then return 30 end
+    return 235
+end
+H.check(G.darkBorderBox(thin, 200, 300) == nil, "thin border is left alone")
+H.check(G.darkBorderBox(thin, 200, 300, exact) ~= nil, "thin border is still detected without the minimum gain")
 -- A notch: the top-right panel reaches higher than the top-left one.
 local function notch(x, y)
     if x >= 100 and x < 180 and y >= 10 and y < 30 then return 240 end
     return page(x, y)
 end
-local bn = G.darkBorderBox(notch, 200, 300)
+local bn = G.darkBorderBox(notch, 200, 300, exact)
 H.check(bn and bn.y0 == 10, "taller panel is kept")
 H.check(G.darkBorderBox(function() return 240 end, 200, 300) == nil, "white page has no dark border")
 -- Frame inside a white page margin (KCC pages often keep a thin white edge).
@@ -61,7 +81,7 @@ local function margin(x, y)
     if x < 28 or x >= 172 or y < 40 or y >= 260 then return 90 end -- grey frame
     return 245
 end
-local bm = G.darkBorderBox(margin, 200, 300)
+local bm = G.darkBorderBox(margin, 200, 300, exact)
 H.check(bm and bm.x0 == 28 and bm.y0 == 40 and bm.x1 == 172 and bm.y1 == 260, "frame inside a white margin is found")
 H.check(G.darkBorderBox(function(x, y) return (x > 90 and x < 110 and y > 140 and y < 160) and 0 or 255 end, 200, 300) == nil,
     "small drawing on a white page is not a frame")

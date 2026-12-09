@@ -68,7 +68,7 @@ function Crop.getRawBBox(kopt, doc, pageno)
     local native = nativeSize(doc, pageno)
     local full = Geometry.fullPage(native)
     local dark_border = Crop.darkBorderEnabled()
-    local hash_list = { "mangaenhanced_rawbbox", dark_border and "darkborder" or "plain" }
+    local hash_list = { "mangaenhanced_rawbbox2", dark_border and "darkborder" or "plain" }
     kopt:getContextHash(doc, pageno, full, hash_list)
     local hash = table.concat(hash_list, "|")
     local cached = DocCache:check(hash)
