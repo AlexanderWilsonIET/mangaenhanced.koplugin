@@ -86,6 +86,12 @@ H.settings.mangaenhanced_darkborder_enabled = false
 H.check(box(40) == "0,0,1000,1500", "dark border off keeps the frame")
 H.settings.mangaenhanced_darkborder_enabled = nil
 
+-- Per-page overrides
+Crop.overrides[doc] = { ["2"] = "always", ["1"] = "never" }
+H.check(box(2) == "700,1200,950,1450", "always crop ignores Smart crop")
+H.check(box(1) == "0,0,1000,1500", "never crop shows the full page")
+Crop.overrides[doc] = nil
+
 -- Blank detection uses the raw box
 detections[20] = { x0 = 0, y0 = 0, x1 = 0, y1 = 0 }
 H.check(Crop.isBlank(doc, 20), "empty detection is blank")

@@ -11,6 +11,17 @@ function ComicInfo.parseManga(xml)
     return value
 end
 
+--- Value of <Series> in a ComicInfo.xml string, or nil.
+function ComicInfo.parseSeries(xml)
+    if type(xml) ~= "string" then return nil end
+    local value = xml:match("<%s*Series%s*>%s*(.-)%s*<%s*/%s*Series%s*>")
+    if value == "" then return nil end
+    if value then
+        value = value:gsub("&amp;", "&"):gsub("&lt;", "<"):gsub("&gt;", ">"):gsub("&quot;", '"'):gsub("&apos;", "'")
+    end
+    return value
+end
+
 --- "rtl" for right-to-left manga, "manga" for other manga, nil otherwise.
 function ComicInfo.classify(manga_value)
     if not manga_value then return nil end

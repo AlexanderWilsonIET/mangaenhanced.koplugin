@@ -25,6 +25,9 @@ local Crop = {
     BLANK_PCT = 1,
     -- normalised boxes of cropped pages, per open document: history[doc][pageno]
     history = setmetatable({}, { __mode = "k" }),
+    -- per-page overrides set by the user, per open document:
+    -- overrides[doc][tostring(pageno)] = "always" | "never"
+    overrides = setmetatable({}, { __mode = "k" }),
 }
 
 function Crop.smartEnabled() return Settings.isTrue("smartcrop_enabled", true) end
@@ -119,6 +122,12 @@ end
 
 function Crop.forget(doc)
     Crop.history[doc] = nil
+    Crop.overrides[doc] = nil
+end
+
+function Crop.getOverride(doc, pageno)
+    local o = Crop.overrides[doc]
+    return o and o[tostring(pageno)] or nil
 end
 
 --- Steady crop: grow the box to cover the median box of nearby cropped pages.
@@ -137,6 +146,12 @@ end
 
 --- Applies Smart crop and Steady crop to KOReader's box.
 function Crop.adjust(doc, pageno, bbox, native)
+    local override = Crop.getOverride(doc, pageno)
+    if override == "never" then
+        return Geometry.fullPage(native)
+    elseif override == "always" then
+        return bbox -- plain auto crop (with dark borders), no Smart or Steady crop
+    end
     -- A framed page is full of panels even when the frame is wide, so Smart crop
     -- doesn't apply to it.
     if Crop.smartEnabled() and not bbox.dark_border then
