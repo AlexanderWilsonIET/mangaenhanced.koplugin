@@ -22,7 +22,7 @@ local Settings = require("mangaenhanced/settings")
 local Crop = {
     DEFAULT_SMART_PCT = 80,
     DEFAULT_STEADY_WINDOW = 10,
-    BLANK_PCT = 0.5,
+    BLANK_PCT = 1,
     -- normalised boxes of cropped pages, per open document: history[doc][pageno]
     history = setmetatable({}, { __mode = "k" }),
 }
@@ -32,6 +32,7 @@ function Crop.smartPct() return Settings.read("smartcrop_pct", Crop.DEFAULT_SMAR
 function Crop.steadyEnabled() return Settings.isTrue("steadycrop_enabled", true) end
 function Crop.steadyWindow() return Settings.read("steadycrop_window", Crop.DEFAULT_STEADY_WINDOW) end
 function Crop.darkBorderEnabled() return Settings.isTrue("darkborder_enabled", true) end
+function Crop.blankPct() return Settings.read("skipblank_pct", Crop.BLANK_PCT) end
 
 --- Pixel reader for the page bitmap k2pdfopt rendered (WILLUSBITMAP).
 local function bitmapReader(bmp)
@@ -77,10 +78,14 @@ function Crop.getRawBBox(kopt, doc, pageno)
     local page = doc._document:openPage(pageno)
     local kc = kopt:createContext(doc, pageno, full)
     page:getPagePix(kc, doc.render_mode, doc.configurable.background_cleanup)
+    -- Scan for a dark frame before k2pdfopt works on the bitmap.
+    local ok, inner = true, nil
+    if dark_border then
+        ok, inner = pcall(Crop.darkBorderFromContext, kc)
+    end
     local x0, y0, x1, y1 = kc:getAutoBBox()
     local raw = { x0 = x0, y0 = y0, x1 = x1, y1 = y1 }
     if dark_border then
-        local ok, inner = pcall(Crop.darkBorderFromContext, kc)
         if ok and inner then
             -- The detector sees a dark frame as content; keep only what's inside it.
             raw = Geometry.intersect(raw, inner) or inner
@@ -105,7 +110,7 @@ end
 
 function Crop.isBlank(doc, pageno)
     local raw = Crop.tryRawBBox(doc, pageno)
-    return Geometry.isBlank(raw, nativeSize(doc, pageno), Crop.BLANK_PCT)
+    return Geometry.isBlank(raw, nativeSize(doc, pageno), Crop.blankPct())
 end
 
 function Crop.isSpread(doc, pageno)
@@ -142,8 +147,10 @@ function Crop.adjust(doc, pageno, bbox, native)
             return result
         end
     end
-    if Geometry.isSpread(native) then
-        return bbox -- spreads have a different shape, keep them out of the history
+    if Geometry.isSpread(native) or bbox.dark_border then
+        -- Spreads and framed pages have a different shape: keep them out of the
+        -- history, and don't let neighbours grow their box back over the frame.
+        return bbox
     end
     Crop.history[doc] = Crop.history[doc] or {}
     Crop.history[doc][pageno] = Geometry.normalise(bbox, native)

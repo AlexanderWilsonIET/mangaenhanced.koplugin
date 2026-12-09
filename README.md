@@ -13,9 +13,9 @@ comic plugins.
 | **Steady crop** | On | Each page's crop grows to match the typical crop of nearby pages, so the art doesn't change size from page to page. It never crops tighter than auto crop, so no art is cut off. |
 | **Dark borders** | On | Pages framed in black or grey, such as flashbacks, are cropped like pages with white margins. Normally auto crop treats the dark frame as content. |
 | **Auto manga setup** | On | The first time you open a CBZ/CBR whose `ComicInfo.xml` marks it as manga, auto crop is switched on, plus right-to-left page turns for right-to-left manga. KCC and Calibre can write this. There's also an option to treat every comic as right-to-left manga. |
-| **Skip blank pages** | Off | Turns past empty pages in the direction you're reading. Pages with even a small drawing aren't skipped. |
-| **Rotate for spreads** | Off | Switches to landscape for double-page spreads (pages wider than they are tall), then back to portrait. |
-| **E-ink refresh** | Off | Full refresh (flash) on dark pages and when going from a dark page to a light one, to clear ghosting. Light pages turn without a flash. |
+| **Skip blank pages** | Off, 1% | Turns past empty pages in the direction you're reading. A page is blank when its content covers less than the threshold of the page area. |
+| **Rotate for spreads** | Off | Switches to landscape for double-page spreads (pages wider than they are tall), then back to portrait. Only applies if your files still contain spreads as single wide pages: KCC splits or rotates them by default. |
+| **E-ink refresh** | Off | Full refresh (flash) on dark pages and when going from a dark page to a light one, to clear ghosting. Works alongside KOReader's own Full refresh rate: set that to never or every 6 pages, so light pages turn without a flash. |
 
 Settings are global and live in the top menu's document tab (the second icon)
 > **Manga Enhanced**, while a comic is open. Smart crop, Steady crop and Dark

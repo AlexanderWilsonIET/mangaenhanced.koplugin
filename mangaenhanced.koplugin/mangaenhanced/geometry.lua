@@ -88,51 +88,72 @@ end
 
 --- Dark border detection, for pages framed in black or grey (for example
 -- flashbacks). get(x, y) returns 0 (black) to 255 (white) for a w × h image.
--- Returns the box inside the border, in the image's pixel coordinates, or nil
--- when the page has no dark border.
+-- The frame may sit inside a white page margin. Returns the box inside the
+-- frame, in the image's pixel coordinates, or nil when there is no dark frame.
 function Geometry.darkBorderBox(get, w, h, opts)
     opts = opts or {}
-    local dark_level = opts.dark_level or 140 -- below this counts as dark
-    local min_share = opts.min_share or 0.95  -- share of a line that must be dark
+    local dark_level = opts.dark_level or 160  -- below this counts as dark
+    local light_level = opts.light_level or 200 -- above this counts as white margin
+    local min_share = opts.min_share or 0.95    -- share of a line that must match
     local samples = opts.samples or 100
-    local max_trim = opts.max_trim or 0.35    -- never trim more than this per side
+    local max_trim = opts.max_trim or 0.35      -- a frame thicker than this is a dark page
     if w <= 0 or h <= 0 then return nil end
 
-    local function rowIsBorder(y)
-        local dark = 0
-        for i = 0, samples - 1 do
-            if get(math.floor((i + 0.5) * w / samples), y) < dark_level then dark = dark + 1 end
-        end
-        return dark >= samples * min_share
-    end
-    local function colIsBorder(x, y0, y1)
-        local n = math.min(samples, y1 - y0 + 1)
-        if n <= 0 then return false end
-        local dark = 0
+    -- Share of samples along a row (or column) that are dark / light.
+    local function rowShares(y, x0, x1)
+        local n = math.min(samples, x1 - x0 + 1)
+        if n <= 0 then return 0, 0 end
+        local dark, light = 0, 0
         for i = 0, n - 1 do
-            if get(x, y0 + math.floor((i + 0.5) * (y1 - y0 + 1) / n)) < dark_level then dark = dark + 1 end
+            local v = get(x0 + math.floor((i + 0.5) * (x1 - x0 + 1) / n), y)
+            if v < dark_level then dark = dark + 1 elseif v > light_level then light = light + 1 end
         end
-        return dark >= n * min_share
+        return dark / n, light / n
     end
+    local function colShares(x, y0, y1)
+        local n = math.min(samples, y1 - y0 + 1)
+        if n <= 0 then return 0, 0 end
+        local dark, light = 0, 0
+        for i = 0, n - 1 do
+            local v = get(x, y0 + math.floor((i + 0.5) * (y1 - y0 + 1) / n))
+            if v < dark_level then dark = dark + 1 elseif v > light_level then light = light + 1 end
+        end
+        return dark / n, light / n
+    end
+    local function rowDark(y, x0, x1) local d = rowShares(y, x0, x1); return d >= min_share end
+    local function rowLight(y, x0, x1) local _, l = rowShares(y, x0, x1); return l >= min_share end
+    local function colDark(x, y0, y1) local d = colShares(x, y0, y1); return d >= min_share end
+    local function colLight(x, y0, y1) local _, l = colShares(x, y0, y1); return l >= min_share end
 
+    -- 1. Step over any white page margin.
     local top, bottom, left, right = 0, h - 1, 0, w - 1
-    local max_y, max_x = math.floor(h * max_trim), math.floor(w * max_trim)
-    while top < max_y and rowIsBorder(top) do top = top + 1 end
-    while (h - 1 - bottom) < max_y and rowIsBorder(bottom) do bottom = bottom - 1 end
-    while left < max_x and colIsBorder(left, top, bottom) do left = left + 1 end
-    while (w - 1 - right) < max_x and colIsBorder(right, top, bottom) do right = right - 1 end
+    while top < bottom and rowLight(top, 0, w - 1) do top = top + 1 end
+    while bottom > top and rowLight(bottom, 0, w - 1) do bottom = bottom - 1 end
+    while left < right and colLight(left, top, bottom) do left = left + 1 end
+    while right > left and colLight(right, top, bottom) do right = right - 1 end
+    local ow, oh = right - left + 1, bottom - top + 1
+    if ow < w * 0.3 or oh < h * 0.3 then return nil end -- mostly white page
+    local o_top, o_bottom, o_left, o_right = top, bottom, left, right
 
-    -- A "border" reaching the trim limit means a dark page, not a frame.
-    if top >= max_y or (h - 1 - bottom) >= max_y or left >= max_x or (w - 1 - right) >= max_x then
+    -- 2. Step over the dark frame.
+    local max_y, max_x = math.floor(oh * max_trim), math.floor(ow * max_trim)
+    while top - o_top < max_y and rowDark(top, o_left, o_right) do top = top + 1 end
+    while o_bottom - bottom < max_y and rowDark(bottom, o_left, o_right) do bottom = bottom - 1 end
+    while left - o_left < max_x and colDark(left, top, bottom) do left = left + 1 end
+    while o_right - right < max_x and colDark(right, top, bottom) do right = right - 1 end
+
+    -- A "frame" reaching the limit means a dark page, not a frame.
+    if top - o_top >= max_y or o_bottom - bottom >= max_y
+            or left - o_left >= max_x or o_right - right >= max_x then
         return nil
     end
-    -- Only count it as a dark border if at least two sides have a real band.
-    local min_band_y, min_band_x = math.max(2, h * 0.01), math.max(2, w * 0.01)
+    -- Only count it as a frame if at least two sides have a real dark band.
+    local band_y, band_x = math.max(2, oh * 0.01), math.max(2, ow * 0.01)
     local sides = 0
-    if top >= min_band_y then sides = sides + 1 end
-    if (h - 1 - bottom) >= min_band_y then sides = sides + 1 end
-    if left >= min_band_x then sides = sides + 1 end
-    if (w - 1 - right) >= min_band_x then sides = sides + 1 end
+    if top - o_top >= band_y then sides = sides + 1 end
+    if o_bottom - bottom >= band_y then sides = sides + 1 end
+    if left - o_left >= band_x then sides = sides + 1 end
+    if o_right - right >= band_x then sides = sides + 1 end
     if sides < 2 then return nil end
     return { x0 = left, y0 = top, x1 = right + 1, y1 = bottom + 1 }
 end

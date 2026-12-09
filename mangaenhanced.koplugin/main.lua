@@ -194,6 +194,7 @@ local function spinItem(plugin, opts)
                 value_max = opts.max,
                 value_step = opts.step,
                 value_hold_step = opts.hold_step,
+                precision = opts.precision,
                 unit = opts.unit,
                 default_value = opts.default,
                 ok_text = _("Set"),
@@ -273,14 +274,22 @@ function MangaEnhanced:addToMainMenu(menu_items)
                 text = _("Blank pages"),
                 sub_item_table = {
                     toggleItem(_("Skip blank pages"), "skipblank_enabled", false,
-                        _("Turns past pages with no visible content, in the direction you are reading. Pages with even a small drawing are not skipped.")),
+                        _("Turns past pages with no visible content, in the direction you are reading.")),
+                    spinItem(self, {
+                        text = _("Blank if content under %1% of page"), key = "skipblank_pct",
+                        default = Crop.BLANK_PCT, min = 0.5, max = 10, step = 0.5, hold_step = 1,
+                        precision = "%.1f", unit = "%",
+                        title = _("Blank page threshold"),
+                        enabled_func = function() return Settings.isTrue("skipblank_enabled", false) end,
+                        info = _("A page counts as blank when its content covers less than this share of the page area. 1% is about a 10% × 10% drawing. Raise it to also skip pages with a tiny mark or page number."),
+                    }),
                 },
             },
             {
                 text = _("Double-page spreads"),
                 sub_item_table = {
                     toggleItem(_("Rotate the screen for spreads"), "spreads_rotate", false,
-                        _("When a page is wider than it is tall, switch to landscape for it, then back to portrait on the next normal page.\n\nIf ComicReader is set to show two pages in landscape, turn that off, or spreads will be shown next to another page.")),
+                        _("When a page is wider than it is tall, switch to landscape for it, then back to portrait on the next normal page.\n\nThis only works if the file still has double-page spreads as single wide pages. KCC splits or rotates spreads by default, in which case there is nothing to rotate.\n\nIf ComicReader is set to show two pages in landscape, turn that off, or spreads will be shown next to another page.")),
                     toggleItem(_("Rotate clockwise"), "spreads_clockwise", true,
                         _("Untick to rotate anticlockwise instead.")),
                 },
@@ -291,7 +300,7 @@ function MangaEnhanced:addToMainMenu(menu_items)
                 end,
                 sub_item_table = {
                     toggleItem(_("Full refresh on dark pages"), "refresh_enabled", false,
-                        _("Flashes the screen on dark pages and when going from a dark page to a light one, to clear ghosting. Light pages turn without a flash.")),
+                        _("Flashes the screen on dark pages and when going from a dark page to a light one, to clear ghosting.\n\nThis adds to KOReader's own full refresh setting (Settings > Screen > E-ink settings > Full refresh rate). If that is set to every page, this does nothing. Set it to never or every 6 pages, so light pages turn without a flash and dark ones still get one.")),
                     spinItem(self, {
                         text = _("Dark page: %1% or more dark"), key = "refresh_dark_pct",
                         default = Refresh.DEFAULT_DARK_PCT, min = 10, max = 90, step = 5, hold_step = 10, unit = "%",

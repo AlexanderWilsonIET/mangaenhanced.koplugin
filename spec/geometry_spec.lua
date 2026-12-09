@@ -55,6 +55,16 @@ end
 local bn = G.darkBorderBox(notch, 200, 300)
 H.check(bn and bn.y0 == 10, "taller panel is kept")
 H.check(G.darkBorderBox(function() return 240 end, 200, 300) == nil, "white page has no dark border")
+-- Frame inside a white page margin (KCC pages often keep a thin white edge).
+local function margin(x, y)
+    if x < 8 or x >= 192 or y < 10 or y >= 290 then return 255 end
+    if x < 28 or x >= 172 or y < 40 or y >= 260 then return 90 end -- grey frame
+    return 245
+end
+local bm = G.darkBorderBox(margin, 200, 300)
+H.check(bm and bm.x0 == 28 and bm.y0 == 40 and bm.x1 == 172 and bm.y1 == 260, "frame inside a white margin is found")
+H.check(G.darkBorderBox(function(x, y) return (x > 90 and x < 110 and y > 140 and y < 160) and 0 or 255 end, 200, 300) == nil,
+    "small drawing on a white page is not a frame")
 H.check(G.darkBorderBox(function() return 20 end, 200, 300) == nil, "all-dark page is not treated as a frame")
 local function art(x, y) -- dark art bleeding off one edge only
     if x < 30 then return 20 end
