@@ -7,6 +7,17 @@ comic plugins.
 
 ## Features
 
+### Reading
+
+| Feature | Default | What it does |
+| --- | --- | --- |
+| **End of volume screen** | On | When you finish a comic: how far you are through the series ("Volume 12 of 72 · 60 to go"), how long the volume took, and one tap to mark it as read and open the next unread volume. The series is the files in the same folder whose names match without their volume numbers. |
+| **Auto chapters** | On | Comics usually have no table of contents. Manga Enhanced finds chapters in ComicInfo.xml, the archive's folders or the image names (c001, Ch.2...), or by scanning for the near-empty pages between chapters. They fill KOReader's table of contents, so the status bar can show pages left in the chapter. |
+| **Panel gallery** | | Drag a box over a panel you love to save it, then flip through your saved panels any time. Assign "Manga Enhanced: save a panel" to a gesture for quick saving. |
+| **Recap** | After 3 days | Open a comic you haven't read for a few days and the last pages you read appear as thumbnails, so you remember where the story was. |
+
+### Page display
+
 | Feature | Default | What it does |
 | --- | --- | --- |
 | **Smart crop** | On, 80% | When the content covers less than the threshold of the page area (a small drawing on a chapter-break page), the page is shown whole instead of being zoomed in. These pages also load faster, since KOReader doesn't have to enlarge them. |
@@ -72,7 +83,7 @@ for f in spec/*_spec.lua; do luajit "$f"; done
 ```
 
 To release, bump `version` in `mangaenhanced.koplugin/_meta.lua`, then publish
-a GitHub release with a matching tag (for example `v0.2.0`). GitHub Actions
+a GitHub release with a matching tag (for example `v0.3.0`). GitHub Actions
 checks the version, builds `mangaenhanced.koplugin.zip` and attaches it.
 
 ## Licence

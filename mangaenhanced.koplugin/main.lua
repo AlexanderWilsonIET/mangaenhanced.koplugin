@@ -16,13 +16,35 @@ local Screen = Device.screen
 
 -- Feature modules must be required here, while KOReader has this plugin's
 -- folder on package.path.
+local Chapters = require("mangaenhanced/chapters")
 local ComicInfo = require("mangaenhanced/comicinfo")
 local Crop = require("mangaenhanced/crop")
+local Gallery = require("mangaenhanced/gallery")
+local Geometry = require("mangaenhanced/geometry")
+local Journey = require("mangaenhanced/journey")
 local Refresh = require("mangaenhanced/refresh")
 local Settings = require("mangaenhanced/settings")
 
 Crop.install()
 Refresh.install()
+
+-- End of book: let Manga Enhanced show its own screen for comics.
+do
+    local ReaderStatus = require("apps/reader/modules/readerstatus")
+    if not ReaderStatus._mangaenhanced_orig_onEndOfBook then
+        local orig = ReaderStatus.onEndOfBook
+        ReaderStatus._mangaenhanced_orig_onEndOfBook = orig
+        function ReaderStatus:onEndOfBook(...)
+            local me = self.ui and self.ui.mangaenhanced
+            if me and me.handleEndOfBook then
+                local ok, handled = pcall(me.handleEndOfBook, me)
+                if ok and handled then return true end
+                if not ok then logger.warn("MangaEnhanced: end of book screen failed:", handled) end
+            end
+            return orig(self, ...)
+        end
+    end
+end
 
 local MAX_BLANK_SKIPS = 5
 
@@ -33,10 +55,28 @@ local MangaEnhanced = WidgetContainer:extend{
 
 function MangaEnhanced:init()
     self.ui.menu:registerToMainMenu(self)
+    local ok, Dispatcher = pcall(require, "dispatcher")
+    if ok and Dispatcher then
+        Dispatcher:registerAction("mangaenhanced_save_panel", {
+            category = "none", event = "MangaEnhancedSavePanel", paging = true,
+            title = _("Manga Enhanced: save a panel"),
+        })
+        Dispatcher:registerAction("mangaenhanced_gallery", {
+            category = "none", event = "MangaEnhancedShowGallery", paging = true,
+            title = _("Manga Enhanced: panel gallery"),
+        })
+        Dispatcher:registerAction("mangaenhanced_recap", {
+            category = "none", event = "MangaEnhancedShowRecap", paging = true,
+            title = _("Manga Enhanced: recap"),
+        })
+    end
 end
 
 local function autoSetupEnabled() return Settings.isTrue("autosetup_enabled", true) end
 local function autoSetupAll() return Settings.isTrue("autosetup_all_comics", false) end
+local function journeyEnabled() return Settings.isTrue("journey_enabled", true) end
+local function chaptersEnabled() return Settings.isTrue("chapters_enabled", true) end
+local function recapDays() return Settings.read("recap_days", 3) end
 local function skipBlankEnabled() return Settings.isTrue("skipblank_enabled", false) end
 local function rotateSpreadsEnabled() return Settings.isTrue("spreads_rotate", false) end
 local function rotateClockwise() return Settings.isTrue("spreads_clockwise", true) end
@@ -92,10 +132,253 @@ function MangaEnhanced:runAutoSetup(force)
 end
 
 function MangaEnhanced:onReaderReady()
-    if autoSetupEnabled() then
-        -- Let the reader finish its own setup first.
-        UIManager:nextTick(function() self:runAutoSetup(false) end)
+    if not self:isPaged() then return end
+    local ds = self.ui.doc_settings
+    self.read_secs = ds:readSetting("mangaenhanced_read_secs") or 0
+    local last_read = ds:readSetting("mangaenhanced_last_read")
+    -- Let the reader finish its own setup first.
+    UIManager:nextTick(function()
+        if autoSetupEnabled() then self:runAutoSetup(false) end
+        if chaptersEnabled() then self:findChapters(false) end
+        local days = recapDays()
+        if days > 0 and last_read and os.time() - last_read >= days * 86400 then
+            self:showRecap(true)
+        end
+    end)
+end
+
+---------------------------------------------------------------- series journey
+
+function MangaEnhanced:seriesInfo()
+    local lfs = require("libs/libkoreader-lfs")
+    local file = self.document.file
+    local dir, name = file:match("^(.*)/([^/]+)$")
+    if not dir then return nil end
+    local names = {}
+    for n in lfs.dir(dir) do
+        if n ~= "." and n ~= ".." and lfs.attributes(dir .. "/" .. n, "mode") == "file" then
+            table.insert(names, n)
+        end
     end
+    local list, index = Journey.seriesFiles(names, name)
+    local ok, BookList = pcall(require, "ui/widget/booklist")
+    local next_name = Journey.nextFile(list, index, function(n)
+        return ok and BookList.getBookStatus and BookList.getBookStatus(dir .. "/" .. n) == "complete"
+    end)
+    return { dir = dir, name = name, list = list, index = index, next_name = next_name }
+end
+
+local function stripExt(n) return (n:gsub("%.[^.]+$", "")) end
+
+function MangaEnhanced:markFinished()
+    if self.ui.status and self.ui.status.markBook then
+        self.ui.status:markBook(true)
+    end
+end
+
+function MangaEnhanced:openFile(path)
+    UIManager:nextTick(function()
+        local filemanagerutil = require("apps/filemanager/filemanagerutil")
+        filemanagerutil.openFile(self.ui, path)
+    end)
+end
+
+--- Our end-of-volume screen. Returns true when shown.
+function MangaEnhanced:handleEndOfBook()
+    if not (journeyEnabled() and self:isPaged()) then return false end
+    local top = UIManager:getTopmostVisibleWidget() or {}
+    if top.name == "mangaenhanced_end" then return true end
+    local info = self:seriesInfo()
+    if not info then return false end
+    local lines = Journey.summary({
+        index = info.index, total = #info.list, read_secs = self.read_secs,
+    })
+    local title = T(_("%1 finished!"), stripExt(info.name))
+    if #lines > 0 then title = title .. "\n\n" .. table.concat(lines, "\n") end
+
+    local ButtonDialog = require("ui/widget/buttondialog")
+    local dialog
+    local buttons = {}
+    if info.next_name then
+        table.insert(buttons, {{
+            text = T(_("Mark as read and open %1"), stripExt(info.next_name)),
+            callback = function()
+                UIManager:close(dialog)
+                self:markFinished()
+                self:openFile(info.dir .. "/" .. info.next_name)
+            end,
+        }})
+    end
+    table.insert(buttons, {
+        {
+            text = _("Mark as read"),
+            callback = function()
+                UIManager:close(dialog)
+                self:markFinished()
+                Notification:notify(_("Marked as read"))
+            end,
+        },
+        {
+            text = _("Mark as read and go to files"),
+            callback = function()
+                UIManager:close(dialog)
+                self:markFinished()
+                UIManager:nextTick(function()
+                    self.ui:onClose()
+                    self.ui:showFileManager(self.document.file)
+                end)
+            end,
+        },
+    })
+    table.insert(buttons, {{
+        text = _("Keep reading"),
+        callback = function() UIManager:close(dialog) end,
+    }})
+    dialog = ButtonDialog:new{
+        name = "mangaenhanced_end",
+        title = title,
+        title_align = "center",
+        buttons = buttons,
+    }
+    UIManager:show(dialog)
+    return true
+end
+
+---------------------------------------------------------------- auto chapters
+
+function MangaEnhanced:hasOwnToc()
+    local hm = self.ui.handmade
+    if hm and hm.toc and #hm.toc > 0 then return true end
+    local ok, toc = pcall(function() return self.document:getToc() end)
+    return ok and type(toc) == "table" and #toc > 0
+end
+
+function MangaEnhanced:applyChapters(list, source)
+    local hm = self.ui.handmade
+    if not hm or not list or #list < 2 then return false end
+    hm.toc = Chapters.toToc(list)
+    hm.toc_enabled = true
+    hm:setupToc()
+    self.ui.doc_settings:saveSetting("mangaenhanced_chapters", source)
+    return true
+end
+
+function MangaEnhanced:findChapters(force)
+    local ds = self.ui.doc_settings
+    if not force and ds:readSetting("mangaenhanced_chapters") then return end
+    if not force and self:hasOwnToc() then return end
+    local ok, xml = pcall(ComicInfo.read, self.document.file)
+    local ok2, list, source = pcall(Chapters.detect, self.document.file, self.document:getPageCount(), ok and xml or nil)
+    if ok2 and list and self:applyChapters(list, source) then
+        Notification:notify(T(_("Manga Enhanced: found %1 chapters"), #list))
+    else
+        ds:saveSetting("mangaenhanced_chapters", "none")
+        if force then
+            Notification:notify(_("No chapters in the file. Try 'Scan pages for chapter breaks'."))
+        end
+    end
+end
+
+function MangaEnhanced:removeChapters()
+    local hm = self.ui.handmade
+    if not hm then return end
+    hm.toc = {}
+    hm.toc_enabled = false
+    hm:setupToc()
+    self.ui.doc_settings:saveSetting("mangaenhanced_chapters", "removed")
+end
+
+--- Looks at every page and treats near-empty pages as chapter breaks.
+function MangaEnhanced:scanChapterBreaks()
+    local InfoMessage = require("ui/widget/infomessage")
+    local count = self.document:getPageCount()
+    local coverage, page = {}, 1
+    local state = { cancelled = false, done = false }
+    local msg = InfoMessage:new{
+        text = T(_("Scanning %1 pages for chapter breaks…\nTap to stop."), count),
+        dismiss_callback = function() if not state.done then state.cancelled = true end end,
+    }
+    UIManager:show(msg)
+    local function step()
+        if state.cancelled then return end
+        local stop = math.min(count, page + 4)
+        for p = page, stop do
+            local raw = Crop.tryRawBBox(self.document, p)
+            local native = self.document:getNativePageDimensions(p)
+            coverage[p] = raw and Geometry.coverage(raw, native) or 1
+            if raw and (raw.x1 - raw.x0 <= 0 or raw.y1 - raw.y0 <= 0) then coverage[p] = 0 end
+        end
+        page = stop + 1
+        if page <= count then
+            UIManager:scheduleIn(0.01, step)
+            return
+        end
+        state.done = true
+        UIManager:close(msg)
+        local list = Chapters.fromBreaks(coverage, count)
+        if list and self:applyChapters(list, "scan") then
+            Notification:notify(T(_("Manga Enhanced: found %1 chapters"), #list))
+        else
+            Notification:notify(_("No chapter breaks found"))
+        end
+    end
+    UIManager:scheduleIn(0.2, step)
+end
+
+---------------------------------------------------------------- panel gallery
+
+function MangaEnhanced:galleryRoot()
+    return require("datastorage"):getDataDir() .. "/mangaenhanced/gallery"
+end
+
+function MangaEnhanced:onMangaEnhancedSavePanel()
+    if not self:isPaged() then return end
+    local util = require("util")
+    local Picker = Gallery.makePicker()
+    Notification:notify(_("Drag a box over the panel to save. Tap to cancel."))
+    UIManager:show(Picker:new{
+        on_pick = function(rect)
+            local Series = require("mangaenhanced/series")
+            local name = self.document.file:match("([^/]+)$") or "book"
+            local folder = self:galleryRoot() .. "/" .. Gallery.safeName(Series.normalise(name) or "other")
+            util.makePath(folder)
+            local path = folder .. "/" .. Gallery.fileName(stripExt(name), self.view.state.page)
+            local ok, err = Gallery.saveScreenRect(rect, path)
+            if ok then
+                Notification:notify(_("Panel saved to your gallery"))
+            else
+                logger.warn("MangaEnhanced: could not save panel:", err)
+                Notification:notify(_("Could not save the panel"))
+            end
+        end,
+    })
+    return true
+end
+
+function MangaEnhanced:onMangaEnhancedShowGallery()
+    if not Gallery.show(self:galleryRoot()) then
+        Notification:notify(_("No saved panels yet"))
+    end
+    return true
+end
+
+---------------------------------------------------------------- recap
+
+function MangaEnhanced:showRecap(auto)
+    if not self:isPaged() or not self.ui.thumbnail then return end
+    local page = self.view.state.page or 1
+    if auto and page <= 2 then return end
+    local PageBrowserWidget = require("ui/widget/pagebrowserwidget")
+    UIManager:show(PageBrowserWidget:new{
+        ui = self.ui,
+        focus_page = math.max(1, page - 2),
+        title = auto and _("Welcome back! Here's where you left off") or _("Recap"),
+    })
+end
+
+function MangaEnhanced:onMangaEnhancedShowRecap()
+    self:showRecap(false)
+    return true
 end
 
 ---------------------------------------------------------------- page events
@@ -104,6 +387,9 @@ function MangaEnhanced:onPageUpdate(new_page)
     if not self:isPaged() or type(new_page) ~= "number" then return end
     local last = self.last_page
     self.last_page = new_page
+    local now = os.time()
+    self.read_secs = Journey.addReadingTime(self.read_secs, self.last_turn, now)
+    self.last_turn = now
     if not last or last == new_page then return end
     local direction = new_page > last and 1 or -1
 
@@ -151,9 +437,15 @@ function MangaEnhanced:updateSpreadRotation(page)
 end
 
 function MangaEnhanced:onSaveSettings()
+    local ds = self.ui.doc_settings
+    if not ds then return end
     -- Don't remember a temporary spread rotation as the book's orientation.
-    if self.spread_rotated and self.orig_rotation and self.ui.doc_settings then
-        self.ui.doc_settings:saveSetting("kopt_rotation_mode", self.orig_rotation)
+    if self.spread_rotated and self.orig_rotation then
+        ds:saveSetting("kopt_rotation_mode", self.orig_rotation)
+    end
+    if self:isPaged() then
+        ds:saveSetting("mangaenhanced_read_secs", self.read_secs or 0)
+        ds:saveSetting("mangaenhanced_last_read", os.time())
     end
 end
 
@@ -183,6 +475,7 @@ local function spinItem(plugin, opts)
     return {
         text_func = function() return T(opts.text, Settings.read(opts.key, opts.default)) end,
         enabled_func = opts.enabled_func,
+        separator = opts.separator,
         keep_menu_open = true,
         callback = function(touchmenu_instance)
             local SpinWidget = require("ui/widget/spinwidget")
@@ -214,6 +507,63 @@ function MangaEnhanced:addToMainMenu(menu_items)
         text = _("Manga Enhanced"),
         sorting_hint = "typeset",
         sub_item_table = {
+            {
+                text = _("Save a panel…"),
+                help_text = _("Drag a box over a panel you love to save it to your panel gallery. Tip: assign 'Manga Enhanced: save a panel' to a gesture."),
+                enabled_func = function() return self:isPaged() end,
+                callback = function() self:onMangaEnhancedSavePanel() end,
+            },
+            {
+                text = _("Panel gallery"),
+                callback = function() self:onMangaEnhancedShowGallery() end,
+            },
+            {
+                text = _("Recap"),
+                help_text = _("Shows the last pages you read as thumbnails, so you can remember where the story was."),
+                enabled_func = function() return self:isPaged() end,
+                callback = function() self:showRecap(false) end,
+                separator = true,
+            },
+            {
+                text = _("Chapters"),
+                sub_item_table = {
+                    toggleItem(_("Find chapters automatically"), "chapters_enabled", true,
+                        _("When you open a comic without a table of contents, look for chapters in ComicInfo.xml, the archive's folders and the image file names. The chapters fill in the table of contents, and KOReader's status bar can then show pages left in the chapter.")),
+                    {
+                        text = _("Find chapters in this file now"),
+                        enabled_func = function() return self:isPaged() end,
+                        callback = function() self:findChapters(true) end,
+                    },
+                    {
+                        text = _("Scan pages for chapter breaks"),
+                        help_text = _("Looks at every page and starts a new chapter after each near-empty page (like the small drawings between chapters). Takes a while on long books."),
+                        enabled_func = function() return self:isPaged() end,
+                        callback = function() self:scanChapterBreaks() end,
+                    },
+                    {
+                        text = _("Remove found chapters"),
+                        enabled_func = function()
+                            local v = self:isPaged() and self.ui.doc_settings:readSetting("mangaenhanced_chapters")
+                            return v == "comicinfo" or v == "names" or v == "scan"
+                        end,
+                        callback = function() self:removeChapters() end,
+                    },
+                },
+            },
+            {
+                text = _("End of volume"),
+                sub_item_table = {
+                    toggleItem(_("Show the series screen"), "journey_enabled", true,
+                        _("At the end of a comic, show how far you are through the series, how long the volume took, and buttons to mark it as read and open the next volume. Replaces KOReader's end of document action for comics.")),
+                },
+            },
+            spinItem(self, {
+                text = _("Recap after %1 days away"), key = "recap_days",
+                default = 3, min = 0, max = 30, step = 1, hold_step = 7,
+                title = _("Recap on return"),
+                info = _("When you open a comic you haven't read for this many days, show the last pages you read. 0 turns it off."),
+                separator = true,
+            }),
             {
                 text_func = function()
                     return Crop.smartEnabled() and T(_("Smart crop: %1%"), Crop.smartPct()) or _("Smart crop: off")
