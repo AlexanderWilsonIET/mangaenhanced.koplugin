@@ -646,16 +646,22 @@ function MangaEnhanced:addToMainMenu(menu_items)
             },
             {
                 text_func = function()
-                    return Refresh.enabled() and _("E-ink refresh: dark pages") or _("E-ink refresh: off")
+                    return Refresh.enabled() and _("E-ink refresh: dark and grey pages") or _("E-ink refresh: off")
                 end,
                 sub_item_table = {
-                    toggleItem(_("Full refresh on dark pages"), "refresh_enabled", false,
-                        _("Flashes the screen on dark pages and when going from a dark page to a light one, to clear ghosting.\n\nThis adds to KOReader's own full refresh setting (Settings > Screen > E-ink settings > Full refresh rate). If that is set to every page, this does nothing. Set it to never or every 6 pages, so light pages turn without a flash and dark ones still get one.")),
+                    toggleItem(_("Full refresh on dark and grey pages"), "refresh_enabled", false,
+                        _("Flashes the screen on dark or grey pages, and when going from one to a lighter page, to clear ghosting.\n\nThis adds to KOReader's own full refresh setting (Settings > Screen > E-ink settings > Full refresh rate). If that is set to every page, this does nothing. Set it to never or every 6 pages, so light pages turn without a flash and dark ones still get one.")),
                     spinItem(self, {
                         text = _("Dark page: %1% or more dark"), key = "refresh_dark_pct",
                         default = Refresh.DEFAULT_DARK_PCT, min = 10, max = 90, step = 5, hold_step = 10, unit = "%",
                         title = _("Dark page threshold"), enabled_func = Refresh.enabled,
                         info = _("A page counts as dark when at least this share of the screen is dark. Lower it to flash more often."),
+                    }),
+                    spinItem(self, {
+                        text = _("Grey page: %1% or more grey"), key = "refresh_grey_pct",
+                        default = Refresh.DEFAULT_GREY_PCT, min = 0, max = 90, step = 5, hold_step = 10, unit = "%",
+                        title = _("Grey page threshold"), enabled_func = Refresh.enabled,
+                        info = _("A page counts as grey when at least this share of the screen is mid-grey, such as screentone shading. Grey leaves the most obvious ghosting without a full refresh. Lower it to flash more often, or set it to 0 to ignore grey."),
                     }),
                 },
             },
